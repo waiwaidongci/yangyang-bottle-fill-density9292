@@ -45,6 +45,26 @@ curl --fail http://127.0.0.1:18267/api/auth/login \
 
 批准后可从 `GET /api/runs/{id}/release/pattern-catalog` 获取群组与异常分数目录。下游可按 `mode=all|routine|review` 筛选，并以 `limit` 和 `offset` 分页。每次分页都返回发布批次 SHA-256。
 
+## 剔瓶机拦瓶
+
+获批密度格里的稀有格（历史支持数 ≤ `rare_cell_support_cutoff`，含空格）需要交给剔瓶机按矩形拦瓶。机器按矩形工作，只支持每步加一条或删一条，槽位数固定。
+
+1. 值班员登记机器：`POST /api/rejectors`，名称、槽位数 `slots` 以及当前已有矩形表 `table`。矩形用物理量给出，四个字段为 `volume_low`、`foam_low`、`volume_high`、`foam_high`。
+2. 预演：`GET /api/runs/{run_id}/rejector/plan?machine_id=<id>` 返回新版目标表、当前基线表以及可行换法。`feasible=false` 表示无完整换法，调用方应沿用旧表。
+3. 开换：`POST /api/runs/{run_id}/rejector/switch`，请求体 `{"machine_id": "<id>"}`，并带 `Idempotency-Key`。仅审核通过的成功运行可换来表。
+4. 中断后续跑：`POST /api/rejectors/switches/{id}/resume`。
+5. 回读：`GET /api/rejectors/{machine_id}` 返回机器当前拦瓶范围及 `verified`。
+
+换表安全约束：
+
+- 目标表由稀有格最少矩形覆盖得到；每条矩形只落在稀有格上，不越过非稀有格。
+- 仅在存在完整加删序列、且任一步的拦瓶范围都落在 `旧版 ∩ 新版 ⊆ 当前 ⊆ 旧版 ∪ 新版` 之内、并且不超出槽位数时才开换；否则不开换、沿用旧表。
+- 每步以 `(换表批次, 增删, 矩形)` 生成操作键。机器按操作键去重并记账，重试或续跑不会重复增删。
+- 进度在机器确认后才记录。中断后恢复时按机器实收规则续跑：先回读机器当前拦瓶范围，再据此重算剩余换法。
+- 换完后回读机器，拦瓶范围必须与新版一致，否则判为失败。
+
+本地验收使用模拟剔瓶机（见 `backend/tests/test_rejector.py`）；接入真实机器时以同样的两层接口替换 `DatabaseRejector` 链路即可。
+
 ## 观测与算法
 
 每行均需提供批次内唯一的 `id`。范围、参数默认值和错误由 `/api/workflow` 与 API 共同约束。

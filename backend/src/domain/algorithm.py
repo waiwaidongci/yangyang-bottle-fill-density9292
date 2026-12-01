@@ -55,6 +55,7 @@ def evaluate(rows, params):
             "volume_edges_ml": list(map(number, edges[0])),
             "clearance_edges_s": list(map(number, edges[1])),
             "grid_density_matrix": [[number(value) for value in volume_band] for volume_band in density],
+            "training_cell_supports": [[int(value) for value in volume_band] for volume_band in counts],
             "density_unit": "inverse milliliters times inverse seconds",
             "pseudocount": PSEUDOCOUNT,
             "rare_cell_support_cutoff": rare_count_cutoff,
